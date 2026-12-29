@@ -34,6 +34,7 @@ def transcribe_audio(audio_path: str) -> dict:
             "status": "failed",
             "error": "Audio file not found.",
             "transcript": None,
+            "language": None,
         }
 
     if not path.is_file():
@@ -41,7 +42,10 @@ def transcribe_audio(audio_path: str) -> dict:
             "status": "failed",
             "error": "Invalid audio file path.",
             "transcript": None,
+            "language": None,
         }
+
+    detected_language = None
 
     try:
         model = get_whisper_model()
@@ -65,6 +69,7 @@ def transcribe_audio(audio_path: str) -> dict:
                 "error": "No speech could be recognized.",
                 "transcript": None,
                 "language": detected_language,
+                "segments": result.get("segments", []),
             }
 
         return {
@@ -79,4 +84,5 @@ def transcribe_audio(audio_path: str) -> dict:
             "status": "failed",
             "error": f"Transcription failed: {str(exc)}",
             "transcript": None,
+            "language": detected_language,
         }
