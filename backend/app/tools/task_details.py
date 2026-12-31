@@ -5,6 +5,23 @@ from sqlalchemy.orm import Session
 from app.repositories.assignments import AssignmentRepository
 
 
+def task_prompt_context(task: dict) -> dict:
+    """Project verified assignment data for routing and approved guidance."""
+    items = sorted(task.get("checklist", []), key=lambda item: item["position"])
+    next_item = next((item for item in items if item["status"] in ("pending", "attention")), None)
+    return {
+        "assignment_id": task["assignment_id"],
+        "title": task["title"],
+        "description": task["description"],
+        "status": task["status"],
+        "checklist": [
+            {key: item[key] for key in ("id", "position", "title", "instructions", "status")}
+            for item in items
+        ],
+        "next_item_id": next_item["id"] if next_item and task["status"] not in ("submitted", "completed") else None,
+    }
+
+
 def get_task_details(
     db: Session,
     worker_id: UUID,

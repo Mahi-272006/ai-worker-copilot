@@ -4,6 +4,98 @@ import type { Task } from '../../types';
 import { api } from '../../services/api';
 import { useStore } from '../../state/store';
 import { time } from '../../components/format';
+import type { UUID } from '../../backendTypes';
+import { ApiError } from '../../services/client';
+import { supervisorApi } from '../../services/supervisor';
+import { isUuid } from '../../uuid';
+
+type ChatMessage = { id: number; from: 'worker' | 'assistant'; text: string; review?: boolean; clarification?: boolean };
+
+/** Live workspace chat. The demo chat below remains independent. */
+export function SupervisorChat({ assignmentId, workerId }: { assignmentId: UUID; workerId: UUID }) {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [text, setText] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  const sequence = useRef(0);
+  const history = useRef<HTMLDivElement>(null);
+  const valid = isUuid(workerId) && isUuid(assignmentId);
+
+  useEffect(() => {
+    const box = history.current;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [messages, pending, error]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const question = text.trim();
+    if (!valid || !question || question.length > 4000 || inFlight.current) return;
+    inFlight.current = true;
+    setPending(true);
+    setError(null);
+    const id = ++sequence.current;
+    setMessages((previous) => [...previous, { id, from: 'worker', text: question }]);
+    setText('');
+    try {
+      const response = await supervisorApi.chat({ worker_id: workerId, assignment_id: assignmentId, user_message: question });
+      if (!response || typeof response.final_response !== 'string' || !response.final_response.trim() ||
+          typeof response.requires_clarification !== 'boolean' || typeof response.requires_supervisor_review !== 'boolean') {
+        throw new Error('The assistant returned an empty or unexpected response.');
+      }
+      const responseId = ++sequence.current;
+      setMessages((previous) => [...previous, {
+        id: responseId, from: 'assistant', text: response.final_response,
+        review: response.requires_supervisor_review, clarification: response.requires_clarification,
+      }]);
+    } catch (cause) {
+      setMessages((previous) => previous.filter((message) => message.id !== id));
+      setText(question);
+      if (cause instanceof ApiError) {
+        const hint: Record<number, string> = {
+          400: 'Check your question and task details.', 404: 'The task or worker was not found.',
+          409: 'The task state changed. Refresh the workspace before retrying.',
+          422: 'Check the question and provided details.', 503: 'The assistant is temporarily unavailable.',
+        };
+        setError(`${hint[cause.status] ?? 'The assistant request failed.'} (HTTP ${cause.status})`);
+      } else {
+        setError(cause instanceof TypeError ? 'Could not reach the assistant. Please try again.'
+          : cause instanceof Error ? cause.message : 'The assistant request failed.');
+      }
+    } finally {
+      inFlight.current = false;
+      setPending(false);
+    }
+  };
+
+  return (
+    <section className="card space-y-3 p-4">
+      <h3 className="flex items-center gap-2 font-semibold"><Bot size={17} aria-hidden="true" /> AI Assistant</h3>
+      {!valid ? <p role="status" className="text-sm text-muted">A valid worker and task ID are needed to chat.</p> : <>
+        <div ref={history} className="max-h-80 space-y-3 overflow-y-auto" aria-live="polite" aria-label="Conversation">
+          {messages.length === 0 && <p className="text-[13px] text-muted">Ask a question about this task in Hindi, English or Hinglish.</p>}
+          {messages.map((message) => <div key={message.id} className={message.from === 'worker' ? 'ml-auto max-w-[90%]' : 'max-w-[95%]'}>
+            <p className="mb-1 text-xs text-muted">{message.from === 'worker' ? 'You' : 'Assistant'}</p>
+            <div className={`whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-[13px] leading-relaxed ${message.from === 'worker' ? 'bg-brand-600 text-white' : 'border border-line bg-white'}`}>
+              {message.text}
+            </div>
+            {message.review && <p className="mt-1 text-xs text-amber-800">Supervisor review required</p>}
+            {message.clarification && <p className="mt-1 text-xs text-amber-800">Clarification requested</p>}
+          </div>)}
+          {pending && <p role="status" className="text-[13px] text-muted">Waiting for the assistant…</p>}
+        </div>
+        {error && <p role="alert" className="text-[13px] text-amber-800">{error}</p>}
+        <form onSubmit={submit} className="space-y-2">
+          <textarea className="field" rows={2} aria-label="Message the assistant" placeholder="Ask about this task…"
+            maxLength={4000} value={text} disabled={pending} onChange={(event) => setText(event.target.value)} />
+          <button type="submit" className="btn-primary" disabled={pending || !text.trim()}>
+            <Send size={14} aria-hidden="true" /> {pending ? 'Sending…' : 'Send'}
+          </button>
+        </form>
+      </>}
+    </section>
+  );
+}
 
 interface Props { task: Task; locked: boolean; online: boolean; onAttach: (prefer: 'photo' | 'document') => void }
 

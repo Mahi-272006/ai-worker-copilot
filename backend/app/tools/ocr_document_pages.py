@@ -5,7 +5,8 @@ import logging
 from google.genai import types
 
 from app.core.config import get_settings
-from app.services.gemini import get_gemini_client
+from app.services.gemini import generate_gemini_content
+from app.schemas.gemini_outputs import OCROutput
 
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,6 @@ def ocr_document_pages(rendered_pages: list[dict]) -> dict:
 
     try:
         settings = get_settings()
-        client = get_gemini_client()
 
         # Process scanned pages in batches of five.
         for start in range(
@@ -92,8 +92,9 @@ def ocr_document_pages(rendered_pages: list[dict]) -> dict:
                     )
                 )
 
-            response = client.models.generate_content(
+            response = generate_gemini_content(
                 model=settings.gemini_model,
+                output_schema=OCROutput,
                 contents=contents,
                 config=types.GenerateContentConfig(
                     temperature=0,
@@ -115,6 +116,10 @@ def ocr_document_pages(rendered_pages: list[dict]) -> dict:
 
             if not isinstance(batch_results, list):
                 raise ValueError("OCR pages must be a list.")
+
+            numbers = [item["page_number"] for item in batch_results]
+            if len(numbers) != len(expected_numbers) or set(numbers) != expected_numbers:
+                raise ValueError("OCR page coverage does not match the requested batch.")
 
             returned_numbers = set()
 
@@ -195,7 +200,7 @@ def ocr_document_pages(rendered_pages: list[dict]) -> dict:
         }
 
     except Exception:
-        logger.exception("Document OCR failed")
+        logger.warning("Gemini document OCR fallback activated")
 
         return {
             "status": "failed",

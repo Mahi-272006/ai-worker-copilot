@@ -1,6 +1,6 @@
 import type { Snapshot } from '../types';
 import { mockApi } from './mockBackend';
-import { httpApi } from './httpApi';
+import { unavailableLegacyLiveApi } from './httpApi';
 
 export type UploadSource = { file: File } | { sampleId: string };
 
@@ -14,6 +14,7 @@ export interface WorkerApi {
   markRead(ids: string[]): Promise<Snapshot>;
 }
 
-// Set VITE_API_URL to point the same UI at FastAPI.
+// The prototype uses the mock API only when no live URL is configured.
+// Live services are exported separately from httpApi.ts.
 const url = import.meta.env.VITE_API_URL as string | undefined;
-export const api: WorkerApi = url ? httpApi(url) : mockApi;
+export const api: WorkerApi = url ? unavailableLegacyLiveApi : mockApi;

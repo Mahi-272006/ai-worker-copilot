@@ -3,7 +3,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base, Timestamps
-
+from uuid import UUID, NAMESPACE_URL, uuid5
 
 class Worker(Timestamps, Base):
     __tablename__ = "workers"
@@ -46,6 +46,8 @@ class TaskInstance(Timestamps, Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     assignment_id: Mapped[UUID] = mapped_column(ForeignKey("task_assignments.id"), index=True)
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (CheckConstraint("status IN ('pending','in_progress','submitted','completed')"),)
     assignment: Mapped["TaskAssignment"] = relationship(back_populates="instances")
     progress: Mapped[list["TaskChecklistProgress"]] = relationship(back_populates="instance")
@@ -58,6 +60,7 @@ class ChecklistItem(Timestamps, Base):
     position: Mapped[int] = mapped_column(Integer)
     title: Mapped[str] = mapped_column(String(200))
     instructions: Mapped[str] = mapped_column(Text, default="")
+    requires_evidence: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     __table_args__ = (UniqueConstraint("template_id", "position"), CheckConstraint("position >= 0"))
     template: Mapped["TaskTemplate"] = relationship(back_populates="items")
 
@@ -68,6 +71,7 @@ class TaskChecklistProgress(Timestamps, Base):
     instance_id: Mapped[UUID] = mapped_column(ForeignKey("task_instances.id"), index=True)
     item_id: Mapped[UUID] = mapped_column(ForeignKey("checklist_items.id"))
     status: Mapped[str] = mapped_column(String(20), default="pending")
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("instance_id", "item_id"), CheckConstraint("status IN ('pending','attention','complete')"))
     instance: Mapped["TaskInstance"] = relationship(back_populates="progress")
     item: Mapped["ChecklistItem"] = relationship()

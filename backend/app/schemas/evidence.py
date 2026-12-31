@@ -14,6 +14,10 @@ class EvidenceOut(BaseModel):
     assignment_id: UUID
     task_instance_id: UUID
     checklist_item_id: UUID | None
+    replaces_evidence_id: UUID | None = None
+    replacement_activated_at: datetime | None = None
+    superseded_at: datetime | None = None
+    lifecycle_status: Literal["current", "replacement_pending", "superseded"] = "current"
 
     evidence_type: Literal["audio", "image", "document"]
     original_filename: str
@@ -48,5 +52,52 @@ class EvidenceProcessingResponse(BaseModel):
     result: dict[str, Any]
 
 
+class EvidenceProcessingEligibility(BaseModel):
+    action: Literal["process", "retry", "recover"] | None
+    reason: str | None
+
+
 class EvidenceListResponse(BaseModel):
     evidence: list[EvidenceOut]
+
+class EvidenceValidationResponse(BaseModel):
+    validation_id: UUID
+    evidence_id: UUID
+
+    validation_status: Literal[
+        "pending",
+        "accepted",
+        "needs_clarification",
+        "needs_more_evidence",
+        "rejected",
+        "requires_supervisor_review",
+    ]
+
+    checks_passed: list[dict | str]
+    issues: list[dict]
+
+    requires_worker_confirmation: bool
+    requires_supervisor_review: bool
+
+
+
+class EvidenceValidationResponse(BaseModel):
+    validation_id: UUID
+    evidence_id: UUID
+
+    validation_status: Literal[
+        "pending",
+        "accepted",
+        "needs_clarification",
+        "needs_more_evidence",
+        "rejected",
+        "requires_supervisor_review",
+    ]
+
+    checks_passed: list[str]
+    issues: list[dict[str, Any]]
+
+    completeness_result: dict[str, Any] | None = None
+
+    requires_worker_confirmation: bool
+    requires_supervisor_review: bool

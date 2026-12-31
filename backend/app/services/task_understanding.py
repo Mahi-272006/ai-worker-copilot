@@ -15,7 +15,20 @@ def understand_task(
     db: Session,
     worker_id: UUID,
     user_message: str,
+    assignment_id: UUID | None = None,
 ) -> TaskUnderstandingResponse:
+    # A selected assignment is already disambiguated. Verify ownership through
+    # eligibility and retrieve that assignment without searching other tasks.
+    if assignment_id is not None:
+        eligibility = check_task_eligibility(db, worker_id, assignment_id)
+        if not eligibility["eligible"]:
+            return TaskUnderstandingResponse(status="ineligible", message=eligibility["reason"])
+        details = get_task_details(db, worker_id, assignment_id)
+        if details is None:
+            return TaskUnderstandingResponse(status="not_found", message="The assigned task could not be retrieved.")
+        return TaskUnderstandingResponse(
+            status="matched", message=f"I found your assigned task: {details['title']}.", task=details,
+        )
 
     assigned_tasks = get_assigned_tasks(db, worker_id)
 

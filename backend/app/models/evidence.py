@@ -1,13 +1,17 @@
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Integer,
     String,
     Text,
     JSON,
+    text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -42,6 +46,19 @@ class Evidence(Timestamps, Base):
         nullable=True,
         index=True,
     )
+    replaces_evidence_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("evidence.id"), nullable=True, index=True,
+    )
+    replacement_activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def lifecycle_status(self) -> str:
+        if self.superseded_at is not None:
+            return "superseded"
+        if self.replaces_evidence_id is not None and self.replacement_activated_at is None:
+            return "replacement_pending"
+        return "current"
 
     evidence_type: Mapped[str] = mapped_column(
         String(20),
@@ -67,6 +84,9 @@ class Evidence(Timestamps, Base):
         String(20),
         default="pending",
     )
+    processing_attempt_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    processing_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    processing_attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
 
     extracted_information: Mapped[dict | None] = mapped_column(
         JSON,
@@ -91,4 +111,6 @@ class Evidence(Timestamps, Base):
             "('pending', 'processing', 'processed', 'failed')"
         ),
         CheckConstraint("file_size >= 0"),
+        CheckConstraint("processing_attempt_count >= 0", name="ck_evidence_processing_attempt_count"),
+        UniqueConstraint("processing_attempt_id", name="uq_evidence_processing_attempt_id"),
     )

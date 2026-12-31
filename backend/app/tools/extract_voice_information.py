@@ -6,7 +6,8 @@ import re
 from google.genai import types
 
 from app.core.config import get_settings
-from app.services.gemini import get_gemini_client
+from app.services.gemini import generate_gemini_content
+from app.schemas.gemini_outputs import VoiceOutput
 
 
 logger = logging.getLogger(__name__)
@@ -130,10 +131,10 @@ Use empty lists for categories with no information.
 """
 
     try:
-        client = get_gemini_client()
 
-        response = client.models.generate_content(
+        response = generate_gemini_content(
             model=settings.gemini_model,
+            output_schema=VoiceOutput,
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=0,
@@ -266,7 +267,7 @@ Use empty lists for categories with no information.
         }
 
     except Exception:
-        logger.exception("Voice information extraction failed.")
+        logger.warning("Gemini voice extraction fallback activated")
 
         # Fail closed: do not silently accept failed extraction.
         return {

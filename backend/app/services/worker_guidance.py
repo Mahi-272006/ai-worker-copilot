@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.tools.task_eligibility import check_task_eligibility
 from app.tools.next_step import get_next_step
 from app.tools.step_instructions import get_step_instructions
+from app.tools.task_details import get_task_details, task_prompt_context
 
 from app.services.gemini import generate_worker_response
 
@@ -30,6 +31,10 @@ def guide_worker(
             "message": eligibility["reason"],
             "step": None,
         }
+
+    task = get_task_details(db, worker_id, assignment_id)
+    if task is None:
+        return {"status": "not_found", "message": "The assigned task could not be found.", "step": None}
 
     # 2. Find the next pending checklist item.
     next_step_result = get_next_step(
@@ -70,6 +75,7 @@ def guide_worker(
         "status": "guidance_ready",
         "task_title": next_step_result["task_title"],
         "step": instructions_result,
+        "task_context": task_prompt_context(task),
     }
 
     # 5. Ask Gemini to explain the approved instructions.

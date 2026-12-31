@@ -18,11 +18,13 @@ class TaskUnderstandingAgent:
         self,
         worker_id: UUID,
         user_message: str,
+        assignment_id: UUID | None = None,
     ) -> TaskUnderstandingResponse:
 
         result = self.graph.invoke({
             "worker_id": worker_id,
             "user_message": user_message,
+            "assignment_id": assignment_id,
         })
 
         return TaskUnderstandingResponse.model_validate(

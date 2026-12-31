@@ -44,6 +44,12 @@ SAFETY_KEYWORDS = [
     "खतरा",
 ]
 
+MEASUREMENT_TERMS = re.compile(
+    r"\b(?:voltage|volts?|current|temperature|pressure|resistance|frequency|reading)\b"
+    r"|वोल्टेज|वोल्ट|करंट|तापमान|दबाव",
+    re.IGNORECASE,
+)
+
 
 def identify_critical_information(transcript: str) -> dict:
     """
@@ -65,11 +71,13 @@ def identify_critical_information(transcript: str) -> dict:
         for keyword in SAFETY_KEYWORDS
         if keyword in text
     ]
+    measurement_terms = list(dict.fromkeys(MEASUREMENT_TERMS.findall(text)))
 
     return {
         "measurements_and_equipment_ids": list(set(measurements)),
         "safety_related_terms": safety_terms,
-        "requires_confirmation": bool(measurements or safety_terms),
+        "measurement_terms": measurement_terms,
+        "requires_confirmation": bool(measurements or safety_terms or measurement_terms),
     }
 
 
@@ -135,6 +143,7 @@ def assess_transcription_confidence(transcription_result: dict) -> dict:
         compression_ratio = segment.get("compression_ratio")
 
         segment_warnings = []
+        diagnostics_before = valid_diagnostics
 
         if avg_logprob is not None:
             try:
@@ -193,6 +202,9 @@ def assess_transcription_confidence(transcription_result: dict) -> dict:
                     f"Segment {index} has invalid compression_ratio."
                 )
 
+        if valid_diagnostics == diagnostics_before:
+            warnings.append(f"Segment {index} has no valid diagnostics.")
+
         if segment_warnings:
             uncertain_segments.append({
                 "segment_index": index,
@@ -212,20 +224,22 @@ def assess_transcription_confidence(transcription_result: dict) -> dict:
             "Some transcript segments may be unreliable."
         )
 
+    diagnostics_have_warnings = bool(warnings)
     if critical_information["requires_confirmation"]:
         warnings.append(
             "Critical information detected. Worker confirmation is required."
         )
 
     requires_confirmation = (
-        bool(uncertain_segments)
+        bool(warnings)
+        or bool(uncertain_segments)
         or critical_information["requires_confirmation"]
         or not valid_diagnostics
     )
 
     if not valid_diagnostics:
         assessment = "unavailable"
-    elif uncertain_segments:
+    elif uncertain_segments or diagnostics_have_warnings:
         assessment = "low_reliability"
     elif critical_information["requires_confirmation"]:
         assessment = "review_required"

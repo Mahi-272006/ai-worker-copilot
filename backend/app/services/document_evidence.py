@@ -67,6 +67,15 @@ def analyze_uploaded_document(
                 "ocr": ocr_result
             }
 
+        expected = {page["page_number"] for page in rendered_pages}
+        pages = ocr_result.get("pages", [])
+        numbers = [page.get("page_number") for page in pages if isinstance(page, dict)]
+        if (len(numbers) != len(expected) or set(numbers) != expected
+                or any(not isinstance(page.get("extracted_text"), str)
+                       or not page["extracted_text"].strip() for page in pages)):
+            return {"status": "failed", "error": "OCR did not return readable text for every page.",
+                    "document": document_result, "ocr": ocr_result}
+
         for page in ocr_result.get("pages", []):
             page_number = page["page_number"]
             ocr_text = page.get("extracted_text", "").strip()
@@ -127,12 +136,16 @@ def analyze_uploaded_document(
     warnings = []
 
     warnings.extend(
-        document_result.get("warnings", [])
+        warning for warning in document_result.get("warnings", [])
+        if not (rendered_pages and warning == "Some pages require OCR.")
     )
 
     warnings.extend(
         ocr_result.get("warnings", [])
     )
+    if any(page.get("uncertain_text") or page.get("readability") in {"partial", "poor"}
+           for page in ocr_result.get("pages", [])):
+        warnings.append("OCR contains uncertain or unreadable text.")
 
     return {
         "status": extraction_result.get(

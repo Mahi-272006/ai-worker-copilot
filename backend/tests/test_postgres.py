@@ -16,6 +16,7 @@ pytestmark = pytest.mark.skipif(os.getenv("RUN_POSTGRES_TESTS") != "1",
 
 def test_postgres_foundation():
     assert engine.dialect.name == "postgresql"
+    assert engine.url.database == "ai_worker_test", "Refusing to use a non-test database"
     with engine.connect() as connection:
         transaction = connection.begin()
         try:

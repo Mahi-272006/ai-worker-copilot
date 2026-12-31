@@ -13,12 +13,16 @@ from app.services.evidence import (
     retrieve_task_evidence,
 )
 
+from app.services.validation import validate_evidence
+from app.services.evidence_processing import processing_eligibility
 
+from app.schemas.evidence import EvidenceValidationResponse
 from app.schemas.evidence import (
     EvidenceOut,
     EvidenceUploadResponse,
     EvidenceProcessingResponse,
     EvidenceListResponse,
+    EvidenceProcessingEligibility,
 )
 
 
@@ -31,7 +35,8 @@ def upload_evidence_endpoint(
     assignment_id: UUID = Form(...),
     task_instance_id: UUID = Form(...),
     evidence_type: Literal["audio", "image", "document"] = Form(...),
-    checklist_item_id: UUID | None = Form(None),
+    checklist_item_id: UUID = Form(...),
+    replaces_evidence_id: UUID | None = Form(None),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ):
@@ -43,6 +48,7 @@ def upload_evidence_endpoint(
         file=file,
         evidence_type=evidence_type,
         checklist_item_id=checklist_item_id,
+        replaces_evidence_id=replaces_evidence_id,
     )
 
 
@@ -51,6 +57,7 @@ def upload_evidence_endpoint(
 def process_evidence_endpoint(
     evidence_id: UUID,
     worker_id: UUID = Form(...),
+    recover_abandoned: bool = Form(False),
     db: Session = Depends(get_db),
 ):
     # 1. Retrieve the uploaded evidence.
@@ -123,6 +130,7 @@ def process_evidence_endpoint(
         worker_id=worker_id,
         expected_component=expected_component,
         task_context=task_context,
+        recover_abandoned=recover_abandoned,
     )
 
     # 6. Retrieve updated evidence.
@@ -138,6 +146,11 @@ def process_evidence_endpoint(
         "processing_status": updated_evidence.processing_status,
         "result": result,
     }
+
+@router.get("/{evidence_id}/processing-eligibility", response_model=EvidenceProcessingEligibility)
+def processing_eligibility_endpoint(evidence_id: UUID, worker_id: UUID, db: Session = Depends(get_db)):
+    return processing_eligibility(db, evidence_id, worker_id)
+
 
 @router.get("/{evidence_id}", response_model=EvidenceOut)
 def get_evidence_endpoint(
@@ -165,3 +178,19 @@ def get_task_evidence_endpoint(
     )
 
     return {"evidence": evidence_records}
+
+
+@router.post(
+    "/{evidence_id}/validate",
+    response_model=EvidenceValidationResponse,
+)
+def validate_evidence_endpoint(
+    evidence_id: UUID,
+    worker_id: UUID = Form(...),
+    db: Session = Depends(get_db),
+):
+    return validate_evidence(
+        db=db,
+        evidence_id=evidence_id,
+        worker_id=worker_id,
+    )

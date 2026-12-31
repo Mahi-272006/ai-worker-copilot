@@ -19,6 +19,7 @@ class MultimodalEvidenceAgent:
         worker_id: UUID,
         expected_component: str | None = None,
         task_context: str = "",
+        *, recover_abandoned: bool = False,
     ) -> dict:
 
         result = self.graph.invoke({
@@ -26,6 +27,7 @@ class MultimodalEvidenceAgent:
             "worker_id": worker_id,
             "expected_component": expected_component,
             "task_context": task_context,
+            "recover_abandoned": recover_abandoned,
         })
 
         return result["result"]

@@ -1,4 +1,5 @@
 
+from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -14,7 +15,7 @@ def create_evidence(
     Create and persist an Evidence database record.
     """
 
-    evidence = Evidence(**evidence_data)
+    evidence = Evidence(**{"created_at": datetime.now(timezone.utc), **evidence_data})
 
     db.add(evidence)
     db.flush()

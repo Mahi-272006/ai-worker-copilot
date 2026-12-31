@@ -10,6 +10,7 @@ from app.services.task_understanding import understand_task
 class TaskUnderstandingState(TypedDict, total=False):
     worker_id: UUID
     user_message: str
+    assignment_id: UUID | None
     result: dict
 
 
@@ -20,6 +21,7 @@ def build_task_understanding_graph(db: Session):
             db=db,
             worker_id=state["worker_id"],
             user_message=state["user_message"],
+            assignment_id=state.get("assignment_id"),
         )
 
         return {

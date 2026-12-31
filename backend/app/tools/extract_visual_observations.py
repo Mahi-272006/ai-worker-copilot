@@ -4,7 +4,8 @@ import logging
 from google.genai import types
 
 from app.core.config import get_settings
-from app.services.gemini import get_gemini_client
+from app.services.gemini import generate_gemini_content
+from app.schemas.gemini_outputs import VisualOutput
 
 
 logger = logging.getLogger(__name__)
@@ -171,15 +172,15 @@ Only report observations if the image is suitable.
 """
 
     try:
-        client = get_gemini_client()
 
         image_part = types.Part.from_bytes(
             data=image_bytes,
             mime_type="image/jpeg"
         )
 
-        response = client.models.generate_content(
+        response = generate_gemini_content(
             model=settings.gemini_model,
+            output_schema=VisualOutput,
             contents=[prompt, image_part],
             config=types.GenerateContentConfig(
                 temperature=0,
@@ -261,7 +262,7 @@ Only report observations if the image is suitable.
         }
 
     except Exception:
-        logger.exception("Visual observation extraction failed.")
+        logger.warning("Gemini visual extraction fallback activated")
 
         return {
             "status": "failed",

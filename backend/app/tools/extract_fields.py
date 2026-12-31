@@ -6,7 +6,8 @@ from typing import Any
 from google.genai import types
 
 from app.core.config import get_settings
-from app.services.gemini import get_gemini_client
+from app.services.gemini import generate_gemini_content
+from app.schemas.gemini_outputs import DocumentOutput
 
 
 logger = logging.getLogger(__name__)
@@ -198,7 +199,6 @@ def extract_fields(
         }
 
     try:
-        client = get_gemini_client()
         settings = get_settings()
 
         prompt = _build_extraction_prompt(task_context)
@@ -245,8 +245,9 @@ def extract_fields(
                     )
                 )
 
-        response = client.models.generate_content(
+        response = generate_gemini_content(
             model=settings.gemini_model,
+            output_schema=DocumentOutput,
             contents=contents,
             config=types.GenerateContentConfig(
                 temperature=0,
@@ -272,7 +273,7 @@ def extract_fields(
         }
 
     except Exception:
-        logger.exception("Document field extraction failed.")
+        logger.warning("Gemini document extraction fallback activated")
 
         return {
             "status": "failed",
